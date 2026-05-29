@@ -1,0 +1,77 @@
+# ─────────────────────────────────────────────────────────────
+#  docker-compose.prod.yml — Production (EC2 वर)
+#  Run: docker compose -f docker-compose.prod.yml up -d
+#
+#  Local docker-compose.yml पेक्षा फरक:
+#    - db service नाही (RDS वापरतो)
+#    - .env.production वापरतो
+#    - image ECR मधून pull होते (build नाही)
+# ─────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Redis ─────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: healthcare_redis
+    restart: unless-stopped
+    # production मध्ये port expose करत नाही (local access only)
+
+  # ── Django + Daphne ───────────────────────────────────────
+  backend:
+    image: ${ECR_IMAGE}          # GitHub Actions हे set करते
+    container_name: healthcare_backend
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py collectstatic --noinput &&
+             daphne -b 0.0.0.0 -p 8000 core.asgi:application"
+    env_file:
+      - .env.production          # EC2 वर ही file असेल
+    ports:
+      - "8000:8000"
+    volumes:
+      - media_volume:/app/media
+      - static_volume:/app/staticfiles
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  # ── Celery Worker ─────────────────────────────────────────
+  celery_worker:
+    image: ${ECR_IMAGE}
+    container_name: healthcare_celery_worker
+    command: celery -A core worker -l info
+    env_file:
+      - .env.production
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  # ── Celery Beat ───────────────────────────────────────────
+  celery_beat:
+    image: ${ECR_IMAGE}
+    container_name: healthcare_celery_beat
+    command: celery -A core beat -l info
+    env_file:
+      - .env.production
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  # ── Nginx ─────────────────────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: healthcare_nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+      - static_volume:/app/staticfiles
+      - media_volume:/app/media
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  static_volume:
+  media_volume:

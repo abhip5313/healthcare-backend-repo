@@ -1,0 +1,15 @@
+# Env files — passwords असतात, कधीही commit करू नकोस
+.env.docker
+.env.production
+.env
+
+# Media files — S3 वर जातात
+media/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Static files — collectstatic generate करतो
+staticfiles/
