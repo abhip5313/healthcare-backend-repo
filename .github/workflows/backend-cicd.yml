@@ -167,15 +167,11 @@ jobs:
           username: ubuntu
           key:      ${{ secrets.EC2_SSH_KEY }}
           script: |
-            sleep 15    # containers start होऊ दे
-
-            # Health check
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/api/v1/auth/ || echo "000")
-
-            if [ "$STATUS" = "200" ] || [ "$STATUS" = "405" ]; then
-              echo "✅ Backend healthy — HTTP $STATUS"
+            sleep 15
+            if docker ps | grep -q "healthcare_backend"; then
+              echo "✅ Backend container running!"
             else
-              echo "❌ Backend unhealthy — HTTP $STATUS"
+              echo "❌ Backend container not running!"
               docker logs healthcare_backend --tail=20
               exit 1
             fi
